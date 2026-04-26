@@ -1,0 +1,339 @@
+{
+  "name": "Tugas 2-Pertemuan 2 AI Pemasaran NFA - Ridwan",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// Ekstrak URL Video dari respons JSON\nconst responseData = $input.item.json;\n\nlet videoUrl = null;\n\ntry {\n  if (responseData.data && responseData.data.videoUrl) {\n    videoUrl = responseData.data.videoUrl;\n  } else if (responseData.data && responseData.data.video_url) {\n    videoUrl = responseData.data.video_url;\n  } else if (responseData.videoUrl) {\n    videoUrl = responseData.videoUrl;\n  } else {\n    // Coba cari di dalam resultJson\n    let resultJson = responseData.data?.resultJson;\n    if (typeof resultJson === 'string') {\n      resultJson = JSON.parse(resultJson);\n    }\n    if (resultJson && resultJson.videoUrl) {\n      videoUrl = resultJson.videoUrl;\n    } else if (resultJson && resultJson.video_url) {\n      videoUrl = resultJson.video_url;\n    } else if (resultJson && resultJson.resultUrls && resultJson.resultUrls[0]) {\n      videoUrl = resultJson.resultUrls[0];\n    } else {\n      // Fallback: iterasi semua properti\n      const findVideoUrl = (obj) => {\n        for (const key in obj) {\n          if (key.toLowerCase().includes('videourl') || key.toLowerCase() === 'url') {\n            return obj[key];\n          }\n          if (typeof obj[key] === 'object' && obj[key] !== null) {\n            const result = findVideoUrl(obj[key]);\n            if (result) return result;\n          }\n        }\n        return null;\n      };\n      videoUrl = findVideoUrl(responseData);\n    }\n  }\n} catch (error) {\n  throw new Error('Gagal mengekstrak videoUrl: ' + error.message);\n}\n\nif (!videoUrl) {\n  throw new Error('videoUrl tidak ditemukan dalam respons API: ' + JSON.stringify(responseData));\n}\n\nreturn {\n  videoUrl: videoUrl,\n  taskId: responseData.data?.taskId || 'unknown',\n  extractedAt: new Date().toISOString()\n};"
+      },
+      "id": "96aaaf16-1813-49c1-9e70-24191b26cd8d",
+      "name": "Parse Video URL (Code)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.videoUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "e054f4cf-758f-4311-9bb0-f14500c3c5fd",
+      "name": "Download Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "name": "=video_generated_{{ $now.format('yyyy-MM-dd_HH-mm-ss') }}.mp4",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive",
+          "cachedResultUrl": "https://drive.google.com/drive/my-drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1lFzCwbuUuU7Rl0ICKxdjambH8CzYYS0N",
+          "mode": "list",
+          "cachedResultName": "n8n",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1lFzCwbuUuU7Rl0ICKxdjambH8CzYYS0N"
+        },
+        "options": {}
+      },
+      "id": "eea6ac98-a26b-480e-b9a5-8d4b6fe8a893",
+      "name": "Upload file to Google Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        448,
+        0
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "fjREnHDAhwiCWwfb",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.data.state }}",
+              "value2": "success"
+            }
+          ]
+        }
+      },
+      "id": "eabb5be1-0ecb-498e-81ea-683056ccbe6a",
+      "name": "Check Jika Generate Sudah Selesai",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -272,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.kie.ai/api/v1/jobs/recordInfo?taskId={{ $('Simpan Task Info').item.json.taskId }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $('Simpan Task Info').item.json.api_key }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0c40c246-c9c8-4509-8f82-3628835e6230",
+      "name": "Mendapatkan Status Generate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -512,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 20
+      },
+      "id": "b6c21471-6053-483d-b45c-3aa8bd9e56fb",
+      "name": "Menunggu Proses",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        -768,
+        16
+      ],
+      "webhookId": "wait-001"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.kie.ai/api/v1/jobs/createTask",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $json.api_key }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={\n  \"model\": \"kling-2.6/text-to-video\",\n  \"input\": {\n    \"prompt\": \"{{ $('Submit Text Prompt').item.json.prompt }}\",\n    \"sound\": false,\n    \"aspect_ratio\": \"16:9\",\n    \"duration\": \"5\"\n  }\n}",
+        "options": {}
+      },
+      "id": "04207218-0e3e-4cf8-bb80-1461e34fffc6",
+      "name": "Mengirim Video Generation Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1200,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "path": "1a9c7dc8-7182-45f9-b9f6-b89a98168c40",
+        "formTitle": "Generate Video Konten Otomatis",
+        "formDescription": "Isi informasi di bawah ini untuk memulai proses generate video",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "prompt",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "api_key",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "img_url"
+            },
+            {
+              "fieldLabel": "task_type"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eedffff9-c476-4314-828b-cad358a334d2",
+      "name": "Submit Text Prompt",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        -1440,
+        16
+      ],
+      "webhookId": "1a9c7dc8-7182-45f9-b9f6-b89a98168c40"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "task-id-field",
+              "name": "taskId",
+              "value": "={{ $json.data.taskId }}",
+              "type": "string"
+            },
+            {
+              "id": "api-key-field",
+              "name": "api_key",
+              "value": "={{ $('Submit Text Prompt').item.json.api_key }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "1706ae22-bbd9-4041-be78-8a9459898053",
+      "name": "Simpan Task Info",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -976,
+        16
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Parse Video URL (Code)": {
+      "main": [
+        [
+          {
+            "node": "Download Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Video": {
+      "main": [
+        [
+          {
+            "node": "Upload file to Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Jika Generate Sudah Selesai": {
+      "main": [
+        [
+          {
+            "node": "Parse Video URL (Code)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Menunggu Proses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mendapatkan Status Generate": {
+      "main": [
+        [
+          {
+            "node": "Check Jika Generate Sudah Selesai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Menunggu Proses": {
+      "main": [
+        [
+          {
+            "node": "Mendapatkan Status Generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mengirim Video Generation Request": {
+      "main": [
+        [
+          {
+            "node": "Simpan Task Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simpan Task Info": {
+      "main": [
+        [
+          {
+            "node": "Menunggu Proses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit Text Prompt": {
+      "main": [
+        [
+          {
+            "node": "Mengirim Video Generation Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false
+  },
+  "versionId": "22e9e4b5-8a19-46be-9113-e5398fcf6da6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f657cdd814dc6db906e6be2989e99ebf275bc166c1c9fe52c5a20b0ceb118e7f"
+  },
+  "id": "nAAgZu8scwjDxSZd",
+  "tags": []
+}
